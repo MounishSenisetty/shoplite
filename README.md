@@ -21,9 +21,11 @@ flowchart LR
 
 ## Run it
 
-Needs Docker with Compose, and `openssl`.
+Needs Docker with Compose, `openssl`, and a checkout of SafeStream-Enterprise next to this folder
+(or set `SAFESTREAM_SRC` to its path).
 
 ```bash
+git clone https://github.com/MounishSenisetty/SafeStream-Enterprise ../SafeStream-Enterprise
 ./scripts/setup.sh          # writes .env with random secrets
 docker compose up -d --build
 ```
@@ -34,11 +36,7 @@ docker compose up -d --build
 | http://localhost:8080 | Demo console: raw and clean logs side by side, leak check |
 | http://localhost:9090 | Prometheus metrics and alerts |
 
-If the connector image cannot be pulled, clone SafeStream-Enterprise next to this folder and run:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
-```
+To run a released connector image instead, see `docker-compose.published.yml`.
 
 Stop with `docker compose down`; add `-v` to delete the data too.
 
@@ -57,5 +55,9 @@ DATABASE_URL=postgresql://shoplite:shoplite@localhost:5432/shoplite pytest
 
 With `safestream-enterprise` installed, `REDACTION_CONTRACT=1` also checks that every log record
 the shop writes comes out clean.
+
+CI always runs the shop on real Apache Kafka. To have it run SafeStream and the leak check too,
+add a repository secret `SAFESTREAM_TOKEN`: a fine-grained token with read-only access to the
+contents of SafeStream-Enterprise.
 
 More: [demo script](docs/demo.md) and [architecture and limits](docs/architecture.md).

@@ -1,0 +1,7 @@
+# Use a released connector image instead of building from source. Needs registry access.
+# Releases before 0.4.0 have no consumer-lag or leak-canary metrics.
+#   docker compose -f docker-compose.yml -f docker-compose.published.yml up -d
+services:
+  safestream:
+    image: ${SAFESTREAM_IMAGE:?set the released image to run}
+    build: !reset null

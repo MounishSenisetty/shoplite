@@ -89,7 +89,8 @@ services:
 
   # The product being demonstrated: raw logs in, clean logs out. The shop does not know it exists.
   safestream:
-    image: ${SAFESTREAM_IMAGE:-ghcr.io/mounishsenisetty/safestream-enterprise:0.4.0}
+    image: safestream-enterprise:local
+    build: ${SAFESTREAM_SRC:-../SafeStream-Enterprise}
     restart: unless-stopped
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
