@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SafeStream demo console</title>
+<style>
+ body{font:14px/1.5 system-ui,sans-serif;margin:0;padding:16px;background:#0e1320;color:#e6e9f2}
+ .warn{color:#ffb454} .tiles{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+ .tile{background:#182033;border-radius:8px;padding:10px 16px;min-width:130px} .tile b{display:block;font-size:22px}
+ .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:8px;margin:8px 0}
+ pre{margin:0;padding:10px;border-radius:8px;white-space:pre-wrap;word-break:break-all;background:#182033}
+ pre.raw{border-left:4px solid #ff6b6b} pre.clean{border-left:4px solid #3ecf8e}
+ button{font:inherit;padding:7px 14px;border:0;border-radius:6px;cursor:pointer}
+</style>
+</head>
+<body>
+<h1>Raw logs → SafeStream → clean logs</h1>
+<p class="warn">Demo only: the left column shows unredacted synthetic data.</p>
+<div class="tiles" id="tiles" aria-live="polite"></div>
+<button id="check">Check the log store for leaks</button> <button id="pause">Pause</button>
+<p id="result" role="status"></p>
+<div id="records"></div>
+<script>
+const $ = id => document.getElementById(id);
+const get = path => fetch(path).then(r => r.json());
+let paused = false;
+function el(tag, text, cls) { return Object.assign(document.createElement(tag), {textContent: text, className: cls || ""}); }
+async function refresh() {
+  const [stats, records] = await Promise.all([get("/api/stats"), get("/api/records")]);
+  const m = stats.metrics, sum = p => Object.entries(m).filter(([k]) => k.startsWith(p)).reduce((a, [, v]) => a + v, 0);
+  $("tiles").replaceChildren(...[
+    ["Connector", stats.up ? "up" : "DOWN"],
+    ["Clean records", m['safestream_records_total{destination="egress"}'] ?? 0],
+    ["Dead-lettered", m['safestream_records_total{destination="dlq"}'] ?? 0],
+    ["Values redacted", sum("safestream_redactions_total")],
+    ["Consumer lag", m.safestream_consumer_lag_records ?? "n/a"],
+  ].map(([name, value]) => { const d = el("div", name, "tile"); d.append(el("b", value)); return d; }));
+  if (paused) return;
+  $("records").replaceChildren(...records.filter(r => r.raw).map(r => {
+    const d = el("div", "", "pair");
+    d.append(el("pre", r.raw, "raw"), el("pre", r.clean ?? "not delivered (dead-lettered or in flight)", "clean"));
+    return d;
+  }));
+}
+$("pause").onclick = e => { paused = !paused; e.target.textContent = paused ? "Resume" : "Pause"; };
+$("check").onclick = async () => {
+  const r = await get("/api/leaks"), found = Object.entries(r.leaks);
+  $("result").textContent = `Checked ${r.records_checked} stored records: ` +
+    (found.length ? "LEAKS " + found.map(([k, v]) => `${k}: ${v}`).join(", ") : "no known sensitive values found.");
+};
+const loop = () => refresh().catch(() => {}).finally(() => setTimeout(loop, 2000));
+loop();
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "mode": "extend",
+  "rules": {
+    "*loyaltynumber*": "id_number",
+    "*cardholder*": "person",
+    "to": "email",
+    "expiry": "credit_card",
+    "message": "custom"
+  }
+}

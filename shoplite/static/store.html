@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShopLite</title>
+<style>
+ body{font:15px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:16px;color:#1c2330}
+ h1{margin:0 0 4px} section{border:1px solid #d9dee7;border-radius:10px;padding:14px;margin:14px 0}
+ input{font:inherit;padding:6px;margin:3px 0;width:100%;box-sizing:border-box}
+ button{font:inherit;padding:7px 14px;border:0;border-radius:6px;background:#1f4fd1;color:#fff;cursor:pointer}
+ li{margin:6px 0;display:flex;justify-content:space-between;gap:8px} ul{padding:0;list-style:none}
+ #msg{color:#8a4b00;min-height:1.5em}
+</style>
+</head>
+<body>
+<h1>ShopLite</h1><div id="msg" role="status"></div>
+<section id="auth">
+ <form id="register"><h2>Create account</h2>
+  <input name="full_name" placeholder="Full name" aria-label="Full name" required>
+  <input name="email" type="email" placeholder="Email" aria-label="Email" required>
+  <input name="phone" placeholder="Phone" aria-label="Phone" required>
+  <input name="address" placeholder="Address" aria-label="Address" required>
+  <input name="dob" type="date" aria-label="Date of birth" required>
+  <input name="password" type="password" minlength="8" placeholder="Password (8+)" aria-label="Password" required>
+  <button>Register</button></form>
+ <form id="login"><h2>Sign in</h2>
+  <input name="email" type="email" placeholder="Email" aria-label="Email" required>
+  <input name="password" type="password" placeholder="Password" aria-label="Password" required>
+  <button>Sign in</button></form>
+</section>
+<section><h2>Products</h2><ul id="products"></ul></section>
+<section id="checkout" hidden>
+ <h2>Checkout</h2><ul id="cart"></ul>
+ <form id="pay">
+  <input name="number" placeholder="Card number (demo: 4111111111111111)" aria-label="Card number" required>
+  <input name="expiry" placeholder="MM/YY" aria-label="Expiry" required>
+  <input name="cvv" placeholder="CVV" aria-label="CVV" required>
+  <button>Pay</button></form>
+ <h2>My orders</h2><ul id="orders"></ul>
+</section>
+<script>
+const $ = id => document.getElementById(id), cart = new Map();
+let token = "", products = [];
+const say = t => $("msg").textContent = t;
+async function api(path, body) {
+  const res = await fetch(path, {method: body ? "POST" : "GET",
+    headers: {"Content-Type": "application/json", ...(token && {Authorization: "Bearer " + token})},
+    body: body && JSON.stringify(body)});
+  const data = await res.json();
+  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Please check the form");
+  return data;
+}
+function row(list, text, label, action) {
+  const li = document.createElement("li"); li.append(Object.assign(document.createElement("span"), {textContent: text}));
+  if (label) li.append(Object.assign(document.createElement("button"), {textContent: label, type: "button", onclick: action}));
+  list.append(li);
+}
+function drawCart() {
+  $("cart").replaceChildren();
+  for (const [id, qty] of cart) row($("cart"), `${products.find(p => p.id === id).name} × ${qty}`, "Remove", () => { cart.delete(id); drawCart(); });
+}
+async function drawOrders() {
+  const orders = await api("/api/orders"); $("orders").replaceChildren();
+  for (const o of orders) row($("orders"), `#${o.id}: ₹${o.total}, card …${o.card_last4}, ${o.status}`);
+}
+function on(id, fn) {
+  $(id).onsubmit = async e => { e.preventDefault(); try { await fn(Object.fromEntries(new FormData(e.target)), e.target); } catch (err) { say(err.message); } };
+}
+on("register", async (d, f) => { const r = await api("/api/register", d); f.reset(); say("Registered. Loyalty number " + r.loyalty_number + ". Now sign in."); });
+on("login", async (d, f) => { const r = await api("/api/login", d); token = r.token; f.reset(); $("auth").hidden = true; $("checkout").hidden = false; say("Signed in as " + r.full_name); await drawOrders(); });
+on("pay", async card => {
+  if (!cart.size) throw new Error("Your cart is empty");
+  const r = await api("/api/orders", {items: [...cart].map(([product_id, qty]) => ({product_id, qty})), card});
+  cart.clear(); drawCart(); say(`Order #${r.order_id} placed`); setTimeout(drawOrders, 1500);
+});
+api("/api/products").then(list => { products = list; for (const p of list) row($("products"), `${p.name}: ₹${p.price}`, "Add", () => {
+  cart.set(p.id, Math.min(10, (cart.get(p.id) || 0) + 1)); drawCart(); say("Added " + p.name); }); });
+</script>
+</body>
+</html>
