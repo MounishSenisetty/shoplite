@@ -1,0 +1,21 @@
+groups:
+  - name: safestream
+    rules:
+      - alert: SafeStreamDown
+        expr: up{job="safestream"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: "Redaction has stopped; raw logs are queueing on ingress-logs" }
+      - alert: SafeStreamLeakCanary
+        expr: increase(safestream_canary_leaks_total[10m]) > 0
+        labels: { severity: critical }
+        annotations: { summary: "A synthetic secret got through the redactor" }
+      - alert: SafeStreamLagging
+        expr: safestream_consumer_lag_records > 5000
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "Redaction is falling behind" }
+      - alert: SafeStreamDeadLetterSpike
+        expr: increase(safestream_records_total{destination="dlq"}[10m]) > 20
+        labels: { severity: warning }
+        annotations: { summary: "Many records cannot be parsed; check the producers" }

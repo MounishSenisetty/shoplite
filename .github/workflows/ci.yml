@@ -1,0 +1,38 @@
+name: ci
+on:
+  push: { branches: [main, safestream-demo] }
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: shoplite, POSTGRES_PASSWORD: shoplite, POSTGRES_DB: shoplite }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U shoplite" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -r requirements.txt pytest httpx ruff
+      - run: ruff check .
+      - run: pytest -q
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SAFESTREAM_TOKEN: ${{ secrets.SAFESTREAM_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        if: env.SAFESTREAM_TOKEN != ''
+        with:
+          repository: MounishSenisetty/SafeStream-Enterprise
+          token: ${{ env.SAFESTREAM_TOKEN }}
+          path: safestream-src
+          persist-credentials: false
+      - run: ./scripts/smoke.sh

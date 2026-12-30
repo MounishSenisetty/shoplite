@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>SafeStream demo console</title>
+<style>
+ :root{--bg:#f6f7fb;--card:#fff;--ink:#171c2b;--muted:#5d667c;--line:#e3e6ef;--brand:#3346d3;--on:#fff;--bad:#b3261e;--badbg:#fde7e5;--good:#146c43;--goodbg:#dff3e8}
+ @media (prefers-color-scheme:dark){:root{--bg:#0f121b;--card:#181d2a;--ink:#eceef5;--muted:#9aa3ba;--line:#2a3144;--brand:#8b9bff;--on:#0f121b;--bad:#ff8a80;--badbg:#48201f;--good:#6fd3a0;--goodbg:#163829}}
+ *{box-sizing:border-box} [hidden]{display:none!important}
+ body{margin:0;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+ main{max-width:1280px;margin:0 auto;padding:16px}
+ h1,h2,p{margin:0} h1{font-size:clamp(22px,3vw,30px)}
+ .warn{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:8px;background:var(--badbg);color:var(--bad);font-size:14px}
+ .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0}
+ .tile,.record{background:var(--card);border:1px solid var(--line);border-radius:14px}
+ .tile{padding:12px 16px;color:var(--muted)} .tile b{display:block;font-size:28px;color:var(--ink);font-variant-numeric:tabular-nums}
+ .tile b.bad{color:var(--bad)} .tile b.good{color:var(--good)}
+ .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+ button,select{font:inherit;padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+ #check{background:var(--brand);color:var(--on);border-color:transparent;font-weight:600}
+ :focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+ #result{margin-top:12px;padding:12px 16px;border-radius:10px;font-weight:600;background:var(--goodbg);color:var(--good)}
+ #result.bad{background:var(--badbg);color:var(--bad)}
+ .record{margin:12px 0;padding:12px}
+ .record h2{font-size:14px;margin-bottom:8px} .record h2 span{color:var(--muted);font-weight:400;margin-left:8px}
+ .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));gap:10px}
+ h3{margin:0 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.06em} .raw h3{color:var(--bad)} .clean h3{color:var(--good)}
+ .pair>div{min-width:0}
+ pre{margin:0;padding:10px;border-radius:8px;background:var(--bg);white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;max-height:340px;overflow:auto}
+ mark{border-radius:4px;padding:0 2px} .raw mark{background:var(--badbg);color:var(--bad)} .clean mark{background:var(--goodbg);color:var(--good)}
+ .muted{color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<h1>Raw logs → SafeStream → clean logs</h1>
+<p class="warn">Demo only: the raw side shows unredacted synthetic data.</p>
+<div class="tiles" id="tiles"></div>
+<div class="bar">
+ <button id="check">Check the log store for leaks</button>
+ <button id="pause" aria-pressed="false">Pause</button>
+ <select id="service" aria-label="Show logs from"><option value="">All services</option></select>
+ <span class="muted">Highlighted values were changed by SafeStream.</span>
+</div>
+<p id="result" role="status" hidden></p>
+<p id="waiting" class="muted" role="status">Waiting for log records…</p>
+<div id="records"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const get = async path => { const r = await fetch(path); if (!r.ok) throw new Error(r.status); return r.json(); };
+let paused = false, latest = [], drawn = "";
+// Log content is only ever set with textContent, never parsed as HTML.
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+function parse(line) { try { return JSON.parse(line); } catch { return null; } }
+
+// Pretty-prints JSON, marking each value that differs from the same field on the other side.
+function tree(value, other, pad = "") {
+  if (value && typeof value === "object") {
+    const list = Array.isArray(value), keys = Object.keys(value), inner = pad + "  ";
+    if (!keys.length) return [list ? "[]" : "{}"];
+    return [list ? "[" : "{", ...keys.flatMap((k, i) => [
+      "\n" + inner + (list ? "" : JSON.stringify(k) + ": "),
+      ...tree(value[k], other === undefined ? undefined : other?.[k], inner),
+      i < keys.length - 1 ? "," : "",
+    ]), "\n" + pad + (list ? "]" : "}")];
+  }
+  const text = JSON.stringify(value);
+  return [other === undefined || other === value ? text : el("mark", {textContent: text})];
+}
+function side(cls, title, line, value, other) {
+  const body = line === undefined ? ["Not delivered: dead-lettered or still in flight."]
+    : value ? tree(value, other ?? undefined) : [line.replaceAll("><", ">\n<")];
+  return el("div", {className: cls}, el("h3", {textContent: title}), el("pre", {}, ...body));
+}
+function record(r) {
+  const raw = parse(r.raw), clean = r.clean === undefined ? null : parse(r.clean);
+  const service = serviceOf(r), event = raw?.event ?? r.raw.match(/event="([^"]*)"/)?.[1] ?? "record";
+  return el("article", {className: "record"},
+    el("h2", {textContent: service}, el("span", {textContent: event})),
+    el("div", {className: "pair"}, side("raw", "Raw", r.raw, raw, clean), side("clean", "Clean", r.clean, clean, raw)));
+}
+function serviceOf(r) { return parse(r.raw)?.service ?? r.raw.match(/service="([^"]*)"/)?.[1] ?? "unknown"; }
+
+function drawRecords() {
+  const pick = $("service").value;
+  for (const s of new Set(latest.map(serviceOf)))
+    if (![...$("service").options].some(o => o.value === s)) $("service").append(new Option(s, s));
+  const shown = latest.filter(r => !pick || serviceOf(r) === pick);
+  $("waiting").hidden = shown.length > 0;
+  // Redraw only on change, so scrolling and text selection survive the poll.
+  const key = JSON.stringify(shown);
+  if (key !== drawn) { drawn = key; $("records").replaceChildren(...shown.map(record)); }
+}
+function drawTiles(stats) {
+  const m = stats.metrics, num = v => v === undefined ? "n/a" : Number(v).toLocaleString();
+  const redacted = Object.entries(m).filter(([k]) => k.startsWith("safestream_redactions_total")).reduce((a, [, v]) => a + v, 0);
+  $("tiles").replaceChildren(...[
+    ["Connector", stats.up ? "Up" : "Down", stats.up ? "good" : "bad"],
+    ["Clean records", num(m['safestream_records_total{destination="egress"}'] ?? (stats.up ? 0 : undefined))],
+    ["Dead-lettered", num(m['safestream_records_total{destination="dlq"}'] ?? (stats.up ? 0 : undefined))],
+    ["Values redacted", num(stats.up ? redacted : undefined)],
+    ["Consumer lag", num(m.safestream_consumer_lag_records)],
+  ].map(([name, value, cls]) => el("div", {className: "tile"}, name, el("b", {textContent: value, className: cls || ""}))));
+}
+async function refresh() {
+  const [stats, records] = await Promise.all([get("/api/stats"), get("/api/records")]);
+  drawTiles(stats);
+  if (paused) return;
+  const all = records.filter(r => r.raw);
+  // The newest records are still in flight: start at the newest delivered one, if there is one.
+  latest = all.slice(Math.max(0, all.findIndex(r => r.clean !== undefined)));
+  drawRecords();
+}
+function verdict(text, bad) { Object.assign($("result"), {textContent: text, className: bad ? "bad" : "", hidden: false}); }
+
+$("pause").onclick = e => { paused = !paused; e.target.textContent = paused ? "Resume" : "Pause"; e.target.ariaPressed = paused; };
+$("service").onchange = drawRecords;
+$("check").onclick = async e => {
+  e.target.disabled = true;
+  try {
+    const r = await get("/api/leaks"), found = Object.entries(r.leaks);
+    if (!r.records_checked) verdict("Nothing stored yet, so there is nothing to check.", true);
+    else if (found.length) verdict(`Leaks found in ${r.records_checked} stored records: ` + found.map(([k, v]) => `${k} (${v})`).join(", "), true);
+    else verdict(`✓ Checked ${r.records_checked} stored records. No known sensitive values found.`);
+  } catch { verdict("The leak check could not run. Try again.", true); }
+  e.target.disabled = false;
+};
+const loop = () => refresh()
+  .catch(() => drawTiles({up: false, metrics: {}}))
+  .finally(() => setTimeout(loop, 2000));
+loop();
+</script>
+</body>
+</html>
