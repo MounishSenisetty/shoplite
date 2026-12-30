@@ -2,79 +2,240 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>ShopLite</title>
 <style>
- body{font:15px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:16px;color:#1c2330}
- h1{margin:0 0 4px} section{border:1px solid #d9dee7;border-radius:10px;padding:14px;margin:14px 0}
- input{font:inherit;padding:6px;margin:3px 0;width:100%;box-sizing:border-box}
- button{font:inherit;padding:7px 14px;border:0;border-radius:6px;background:#1f4fd1;color:#fff;cursor:pointer}
- li{margin:6px 0;display:flex;justify-content:space-between;gap:8px} ul{padding:0;list-style:none}
- #msg{color:#8a4b00;min-height:1.5em}
+ :root{--bg:#f6f7fb;--card:#fff;--ink:#171c2b;--muted:#5d667c;--line:#e3e6ef;--brand:#3346d3;--on:#fff;--soft:#eceefd;--bad:#b3261e;--good:#146c43}
+ @media (prefers-color-scheme:dark){:root{--bg:#0f121b;--card:#181d2a;--ink:#eceef5;--muted:#9aa3ba;--line:#2a3144;--brand:#8b9bff;--on:#0f121b;--soft:#232a45;--bad:#ff8a80;--good:#6fd3a0}}
+ *{box-sizing:border-box} [hidden]{display:none!important}
+ body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+ h1,h2,h3,p{margin:0}
+ header{position:sticky;top:0;z-index:1;background:var(--card);border-bottom:1px solid var(--line)}
+ .wrap{max-width:1040px;margin:0 auto;padding:12px 16px}
+ header .wrap,.line,.total,.head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ .logo{font-size:22px;font-weight:800;margin-right:auto}
+ button,input{font:inherit;border-radius:10px}
+ button{border:1px solid transparent;background:var(--brand);color:var(--on);padding:9px 16px;font-weight:600;cursor:pointer}
+ button.alt{background:none;color:var(--ink);border-color:var(--line)}
+ button:disabled{opacity:.5;cursor:default}
+ :focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+ input{width:100%;padding:10px 12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+ input:user-invalid{border-color:var(--bad)}
+ label{display:block;font-size:14px;color:var(--muted);margin-top:10px}
+ .hero{padding:24px 0 8px} .hero h1{font-size:clamp(24px,4vw,34px);line-height:1.2} .hero p{color:var(--muted);margin:4px 0 16px}
+ #search{max-width:360px}
+ #products{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;padding:8px 0 40px;margin:0;list-style:none}
+ .product{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
+ .art{font-size:64px;text-align:center;background:var(--soft);border-radius:12px;padding:18px}
+ .product h3{font-size:16px;flex:1} .price{font-size:20px;font-weight:700}
+ dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:20px;width:min(460px,calc(100vw - 24px));max-height:92dvh}
+ dialog::backdrop{background:#0008}
+ .head h2{margin-right:auto;font-size:20px}
+ ul.list{list-style:none;padding:0;margin:12px 0}
+ .line{padding:10px 0;border-bottom:1px solid var(--line)} .line .name{flex:1 1 160px}
+ .line button{padding:4px 12px}
+ .total{justify-content:space-between;font-size:20px;font-weight:700;margin:8px 0}
+ .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+ .wide{width:100%;margin-top:14px}
+ .error{color:var(--bad);min-height:1.5em;margin-top:8px}
+ .muted{color:var(--muted)} .paid{color:var(--good);font-weight:700} .declined{color:var(--bad);font-weight:700}
+ #toast{position:fixed;inset:auto 16px 16px auto;margin:0;border:0;border-radius:12px;background:var(--ink);color:var(--bg);padding:12px 18px}
 </style>
 </head>
 <body>
-<h1>ShopLite</h1><div id="msg" role="status"></div>
-<section id="auth">
- <form id="register"><h2>Create account</h2>
-  <input name="full_name" placeholder="Full name" aria-label="Full name" required>
-  <input name="email" type="email" placeholder="Email" aria-label="Email" required>
-  <input name="phone" placeholder="Phone" aria-label="Phone" required>
-  <input name="address" placeholder="Address" aria-label="Address" required>
-  <input name="dob" type="date" aria-label="Date of birth" required>
-  <input name="password" type="password" minlength="8" placeholder="Password (8+)" aria-label="Password" required>
-  <button>Register</button></form>
- <form id="login"><h2>Sign in</h2>
-  <input name="email" type="email" placeholder="Email" aria-label="Email" required>
-  <input name="password" type="password" placeholder="Password" aria-label="Password" required>
-  <button>Sign in</button></form>
-</section>
-<section><h2>Products</h2><ul id="products"></ul></section>
-<section id="checkout" hidden>
- <h2>Checkout</h2><ul id="cart"></ul>
- <form id="pay">
-  <input name="number" placeholder="Card number (demo: 4111111111111111)" aria-label="Card number" required>
-  <input name="expiry" placeholder="MM/YY" aria-label="Expiry" required>
-  <input name="cvv" placeholder="CVV" aria-label="CVV" required>
-  <button>Pay</button></form>
- <h2>My orders</h2><ul id="orders"></ul>
-</section>
+<header><div class="wrap">
+ <span class="logo">🛍️ ShopLite</span>
+ <span id="who" class="muted"></span>
+ <button id="ordersBtn" class="alt" hidden>My orders</button>
+ <button id="authBtn" class="alt">Sign in</button>
+ <button id="cartBtn">Cart (0)</button>
+</div></header>
+
+<main class="wrap">
+ <div class="hero">
+  <h1>Everyday things, delivered.</h1>
+  <p>A demo shop. Nothing is charged or shipped. Use made-up details only.</p>
+  <input id="search" type="search" placeholder="Search products" aria-label="Search products">
+ </div>
+ <p id="status" class="muted" role="status">Loading products…</p>
+ <ul id="products"></ul>
+</main>
+
+<dialog id="auth" aria-labelledby="authTitle">
+ <div class="head"><h2 id="authTitle">Sign in</h2><button class="alt" data-close aria-label="Close">✕</button></div>
+ <form id="login">
+  <label>Email<input name="email" type="email" autocomplete="username" required></label>
+  <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+  <p class="error" role="alert"></p>
+  <button class="wide">Sign in</button>
+ </form>
+ <form id="register" hidden>
+  <label>Full name<input name="full_name" autocomplete="name" minlength="2" maxlength="80" required></label>
+  <label>Email<input name="email" type="email" autocomplete="email" pattern="[^@\s]+@[^@\s]+\.[A-Za-z]+" maxlength="120" required></label>
+  <label>Phone (8–16 digits)<input name="phone" type="tel" autocomplete="tel" pattern="\+?[0-9 \-]{8,16}" required></label>
+  <label>Delivery address<input name="address" autocomplete="street-address" minlength="5" maxlength="200" required></label>
+  <label>Date of birth<input name="dob" type="date" autocomplete="bday" required></label>
+  <label>Password (8 or more characters)<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+  <p class="error" role="alert"></p>
+  <button class="wide">Create account</button>
+ </form>
+ <button id="swap" class="alt wide" type="button">New here? Create an account</button>
+</dialog>
+
+<dialog id="cart" aria-labelledby="cartTitle">
+ <div class="head"><h2 id="cartTitle">Your cart</h2><button class="alt" data-close aria-label="Close">✕</button></div>
+ <p id="empty" class="muted">Your cart is empty.</p>
+ <ul id="lines" class="list"></ul>
+ <div class="total"><span>Total</span><span id="total"></span></div>
+ <button id="checkout" class="wide">Sign in to check out</button>
+ <form id="pay" hidden>
+  <label>Card number<input name="number" inputmode="numeric" autocomplete="cc-number" pattern="([0-9] ?){13,19}" required></label>
+  <div class="two">
+   <label>Expiry (MM/YY)<input name="expiry" autocomplete="cc-exp" placeholder="MM/YY" pattern="(0[1-9]|1[0-2])/[0-9]{2}" maxlength="5" required></label>
+   <label>CVV<input name="cvv" inputmode="numeric" autocomplete="cc-csc" pattern="[0-9]{3,4}" maxlength="4" required></label>
+  </div>
+  <button id="demo" class="alt wide" type="button">Fill in a test card</button>
+  <p class="error" role="alert"></p>
+  <button class="wide">Pay now</button>
+ </form>
+</dialog>
+
+<dialog id="orders" aria-labelledby="ordersTitle">
+ <div class="head"><h2 id="ordersTitle">My orders</h2><button class="alt" data-close aria-label="Close">✕</button></div>
+ <ul id="orderList" class="list" aria-live="polite"></ul>
+</dialog>
+<div id="toast" popover="manual" role="status"></div>
+
 <script>
-const $ = id => document.getElementById(id), cart = new Map();
-let token = "", products = [];
-const say = t => $("msg").textContent = t;
+const $ = id => document.getElementById(id);
+const ICONS = {1:"☕",2:"🧴",3:"👕",4:"🎧",5:"🥣",6:"🪑",7:"📺"};
+const money = n => "₹" + n.toLocaleString("en-IN");
+let token = sessionStorage.token || "", name = sessionStorage.name || "", products = [], timer, toastTimer;
+let cart = new Map(JSON.parse(localStorage.cart || "[]"));
+
+// Text is only ever set with textContent, never parsed as HTML.
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+function toast(text) {
+  const t = $("toast"); t.textContent = text; t.hidePopover(); t.showPopover();
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidePopover(), 3000);
+}
 async function api(path, body) {
   const res = await fetch(path, {method: body ? "POST" : "GET",
     headers: {"Content-Type": "application/json", ...(token && {Authorization: "Bearer " + token})},
     body: body && JSON.stringify(body)});
-  const data = await res.json();
-  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Please check the form");
-  return data;
+  const data = await res.json().catch(() => ({}));
+  if (res.ok) return data;
+  if (res.status === 401 && token) { signOut(); toast("Your session ended. Please sign in again."); }
+  const d = data.detail;
+  throw new Error(typeof d === "string" ? d : d?.[0] ? `Please check: ${d[0].loc.at(-1).replace("_", " ")}` : "Something went wrong. Please try again.");
 }
-function row(list, text, label, action) {
-  const li = document.createElement("li"); li.append(Object.assign(document.createElement("span"), {textContent: text}));
-  if (label) li.append(Object.assign(document.createElement("button"), {textContent: label, type: "button", onclick: action}));
-  list.append(li);
+
+function drawProducts() {
+  const q = $("search").value.trim().toLowerCase();
+  const shown = products.filter(p => p.name.toLowerCase().includes(q));
+  $("status").textContent = shown.length ? "" : "No products match your search.";
+  $("products").replaceChildren(...shown.map(p => el("li", {className: "product"},
+    el("div", {className: "art", ariaHidden: "true"}, ICONS[p.id] || "📦"),
+    el("h3", {}, p.name),
+    el("div", {className: "price"}, money(p.price)),
+    el("button", {disabled: !p.stock, onclick: () => { setQty(p.id, (cart.get(p.id) || 0) + 1); toast(`${p.name} added to cart`); }},
+      p.stock ? "Add to cart" : "Sold out"))));
+}
+function setQty(id, qty) {
+  qty > 0 ? cart.set(id, Math.min(10, qty)) : cart.delete(id);
+  localStorage.cart = JSON.stringify([...cart]);
+  drawCart();
 }
 function drawCart() {
-  $("cart").replaceChildren();
-  for (const [id, qty] of cart) row($("cart"), `${products.find(p => p.id === id).name} × ${qty}`, "Remove", () => { cart.delete(id); drawCart(); });
+  let total = 0, count = 0;
+  const lines = [];
+  for (const [id, qty] of cart) {
+    const p = products.find(x => x.id === id);
+    if (!p) continue;
+    total += p.price * qty; count += qty;
+    const step = (label, to, say) => el("button", {type: "button", className: "alt", ariaLabel: `${say} ${p.name}`, onclick: () => setQty(id, to)}, label);
+    lines.push(el("li", {className: "line"}, el("span", {className: "name"}, p.name),
+      step("−", qty - 1, "One less"), el("b", {}, String(qty)), step("+", qty + 1, "One more"),
+      el("span", {}, money(p.price * qty))));
+  }
+  $("lines").replaceChildren(...lines);
+  $("total").textContent = money(total);
+  $("cartBtn").textContent = `Cart (${count})`;
+  $("empty").hidden = count > 0;
+  $("checkout").hidden = !!token || !count;
+  $("pay").hidden = !token || !count;
 }
-async function drawOrders() {
-  const orders = await api("/api/orders"); $("orders").replaceChildren();
-  for (const o of orders) row($("orders"), `#${o.id}: ₹${o.total}, card …${o.card_last4}, ${o.status}`);
+function drawUser() {
+  $("who").textContent = token ? `Hi, ${name.split(" ")[0]}` : "";
+  $("authBtn").textContent = token ? "Sign out" : "Sign in";
+  $("ordersBtn").hidden = !token;
+  drawCart();
 }
+function signOut() {
+  token = name = ""; sessionStorage.clear(); clearTimeout(timer);
+  $("orders").close(); drawUser();
+}
+async function signIn({email, password}) {
+  const r = await api("/api/login", {email, password});
+  token = sessionStorage.token = r.token; name = sessionStorage.name = r.full_name;
+  $("auth").close(); drawUser(); toast(`Welcome, ${name}`);
+}
+
+async function showOrders() {
+  clearTimeout(timer);
+  const list = await api("/api/orders");
+  $("orderList").replaceChildren(...(list.length ? list.map(o => el("li", {className: "line"},
+    el("span", {className: "name"}, `Order #${o.id}, card ending ${o.card_last4}`),
+    el("span", {}, money(o.total)),
+    el("span", {className: o.status}, {pending: "Processing…", paid: "Paid ✓", declined: "Declined"}[o.status] || o.status)))
+    : [el("li", {className: "muted"}, "No orders yet.")]));
+  if (!$("orders").open) $("orders").showModal();
+  if (list.some(o => o.status === "pending")) timer = setTimeout(() => $("orders").open && showOrders().catch(() => {}), 1500);
+}
+
 function on(id, fn) {
-  $(id).onsubmit = async e => { e.preventDefault(); try { await fn(Object.fromEntries(new FormData(e.target)), e.target); } catch (err) { say(err.message); } };
+  $(id).onsubmit = async e => {
+    e.preventDefault();
+    const form = e.target, button = e.submitter, error = form.querySelector(".error");
+    error.textContent = ""; button.disabled = true;
+    try { await fn(Object.fromEntries(new FormData(form)), form); form.reset(); }
+    catch (err) { error.textContent = err.message; }
+    finally { button.disabled = false; }
+  };
 }
-on("register", async (d, f) => { const r = await api("/api/register", d); f.reset(); say("Registered. Loyalty number " + r.loyalty_number + ". Now sign in."); });
-on("login", async (d, f) => { const r = await api("/api/login", d); token = r.token; f.reset(); $("auth").hidden = true; $("checkout").hidden = false; say("Signed in as " + r.full_name); await drawOrders(); });
+on("login", signIn);
+on("register", async d => { await api("/api/register", d); await signIn(d); });
 on("pay", async card => {
-  if (!cart.size) throw new Error("Your cart is empty");
+  card.number = card.number.replaceAll(" ", "");
   const r = await api("/api/orders", {items: [...cart].map(([product_id, qty]) => ({product_id, qty})), card});
-  cart.clear(); drawCart(); say(`Order #${r.order_id} placed`); setTimeout(drawOrders, 1500);
+  cart.clear(); setQty(0, 0); $("cart").close();
+  toast(`Order #${r.order_id} placed`);
+  showOrders().catch(() => {});
 });
-api("/api/products").then(list => { products = list; for (const p of list) row($("products"), `${p.name}: ₹${p.price}`, "Add", () => {
-  cart.set(p.id, Math.min(10, (cart.get(p.id) || 0) + 1)); drawCart(); say("Added " + p.name); }); });
+
+function openAuth(register) {
+  $("register").hidden = !register; $("login").hidden = register;
+  $("authTitle").textContent = register ? "Create your account" : "Sign in";
+  $("swap").textContent = register ? "Have an account? Sign in" : "New here? Create an account";
+  if (!$("auth").open) $("auth").showModal();
+}
+$("swap").onclick = () => openAuth($("register").hidden);
+$("authBtn").onclick = () => token ? signOut() : openAuth(false);
+$("checkout").onclick = () => { $("cart").close(); openAuth(false); $("auth").addEventListener("close", () => token && $("cart").showModal(), {once: true}); };
+$("cartBtn").onclick = () => $("cart").showModal();
+$("ordersBtn").onclick = () => showOrders().catch(err => toast(err.message));
+$("demo").onclick = () => { const f = $("pay"); f.number.value = "4111 1111 1111 1111"; f.expiry.value = "12/29"; f.cvv.value = "123"; };
+for (const b of document.querySelectorAll("[data-close]")) b.onclick = () => b.closest("dialog").close();
+$("search").oninput = drawProducts;
+
+drawUser();
+api("/api/products")
+  .then(list => { products = list; drawProducts(); drawCart(); })
+  .catch(() => { $("status").textContent = "Could not load products. Refresh the page to try again."; });
 </script>
 </body>
 </html>

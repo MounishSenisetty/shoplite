@@ -1,5 +1,5 @@
 # ShopLite "production" on one machine. Run scripts/setup.sh first to create .env.
-name: shoplite
+name: shoplite-safestream
 
 x-app: &app
   build: .
